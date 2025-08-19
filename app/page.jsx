@@ -11,19 +11,11 @@ import VelocityTable from "./components/VelocityTable";
 
 const ALL = "__all__";
 
-// basit tablo stilleri — stok sorgu paneli için
 const th = { padding: "10px 8px", borderBottom: "1px solid #ddd", textAlign: "left", whiteSpace: "nowrap" };
 const td = { padding: "8px 8px", borderBottom: "1px solid #eee", whiteSpace: "nowrap" };
 
-function todayYYYYMMDD() {
-  const d = new Date();
-  return d.toISOString().slice(0, 10);
-}
-function tenDaysAgoYYYYMMDD() {
-  const d = new Date();
-  d.setDate(d.getDate() - 9);
-  return d.toISOString().slice(0, 10);
-}
+function todayYYYYMMDD() { const d = new Date(); d.setHours(0,0,0,0); return d.toISOString().slice(0,10); }
+function tenDaysAgoYYYYMMDD() { const d = new Date(); d.setDate(d.getDate() - 9); d.setHours(0,0,0,0); return d.toISOString().slice(0,10); }
 
 export default function Page() {
   const [start, setStart]   = useState(tenDaysAgoYYYYMMDD());
@@ -31,94 +23,108 @@ export default function Page() {
   const [status, setStatus] = useState("paid");
   const [brand, setBrand]   = useState(ALL);
 
-  const [orders, setOrders] = useState([]);
+  const [orders, setOrders]   = useState([]);
   const [vendors, setVendors] = useState([]);
   const [loading, setLoading] = useState(false);
-  const [err, setErr] = useState("");
+  const [err, setErr]         = useState("");
 
-  // KPI state
+  // KPI
   const [kpi, setKpi] = useState(null);
 
-  // Kampanya seri filtresi
-  const [series, setSeries] = useState(ALL);        // seçili kampanya
-  const [seriesList, setSeriesList] = useState([]); // mevcut tarih aralığındaki seriler
+  // Kampanya Seri (numara) ve Kampanya Seri İsim
+  const [series, setSeries] = useState(ALL);
+  const [seriesList, setSeriesList] = useState([]);
 
-  // Stok sorgu paneli
+  const [seriesName, setSeriesName] = useState(ALL);
+  const [seriesNameList, setSeriesNameList] = useState([]);
+
+  // Stok sorgu
   const [showLookup, setShowLookup] = useState(false);
   const [lookupInput, setLookupInput] = useState("");
   const [lookupLoading, setLookupLoading] = useState(false);
   const [lookupErr, setLookupErr] = useState("");
   const [lookupResults, setLookupResults] = useState([]);
 
-  // Görünüm anahtarı: child’ları zorunlu yeniden oluşturmak için
   const viewKey = useMemo(
-    () => `${start}|${end}|${status}|${series}|${brand}`,
-    [start, end, status, series, brand]
+    () => `${start}|${end}|${status}|${series}|${seriesName}|${brand}`,
+    [start, end, status, series, seriesName, brand]
   );
 
-  // ⬇️ Kampanya seçimine göre client-side güvenlik filtresi (server filtrelese bile ek garanti)
+  // Client-side güvenlik filtresi (server filtrelese bile burada da uygula)
   const ordersFiltered = useMemo(() => {
-    if (series === ALL) return orders;
-    const k = String(series).trim();
+    const hasSeri = series !== ALL;
+    const hasName = seriesName !== ALL;
+    if (!hasSeri && !hasName) return orders;
+
     return orders
       .map(o => ({
         ...o,
-        line_items: (o.line_items || []).filter(
-          li => String(li?.kampanya_seri ?? "").trim() === k
-        ),
+        line_items: (o.line_items || []).filter(li => {
+          const s  = String(li?.kampanya_seri ?? "").trim();
+          const sn = String(li?.kampanya_seri_isim ?? "").trim();
+          const okS  = hasSeri ? s  === String(series).trim()     : true;
+          const okSN = hasName ? sn === String(seriesName).trim() : true;
+          return okS && okSN;
+        }),
       }))
       .filter(o => (o.line_items || []).length > 0);
-  }, [orders, series]);
+  }, [orders, series, seriesName]);
 
+  // Kampanya listelerini getir (tek endpoint iki liste döndürüyor)
   async function loadSeriesList() {
     const url = `/api/series?start=${start}&end=${end}&status=${status}`;
-    console.log("[series] GET", url);
     try {
       const res = await fetch(url, { cache: "no-store" });
-      const ct = res.headers.get("content-type") || "";
-      const data = ct.includes("application/json") ? await res.json() : { series: [] };
-      const list = Array.isArray(data.series) ? data.series : [];
+      const ct  = res.headers.get("content-type") || "";
+      const data = ct.includes("application/json") ? await res.json() : { series: [], seriesNames: [] };
+
+      const list  = Array.isArray(data.series) ? data.series : [];
+      const names = Array.isArray(data.seriesNames) ? data.seriesNames : [];
+
       setSeriesList(list);
+      setSeriesNameList(names);
+
       if (series !== ALL && !list.includes(series)) setSeries(ALL);
+      if (seriesName !== ALL && !names.includes(seriesName)) setSeriesName(ALL);
     } catch (e) {
       console.warn("series list error:", e);
-      setSeriesList([]);
+      setSeriesList([]); setSeriesNameList([]);
+      setSeries(ALL); setSeriesName(ALL);
     }
   }
 
+  // Siparişler + KPI
   async function load() {
     setLoading(true);
     setErr("");
     try {
-      const kampQuery = series !== ALL ? `&kampanya=${encodeURIComponent(series)}` : "";
+      const qSeri = series     !== ALL ? `&kampanya=${encodeURIComponent(series)}` : "";
+      const qName = seriesName !== ALL ? `&kampanya_isim=${encodeURIComponent(seriesName)}` : "";
+      const kampQuery = `${qSeri}${qName}`;
 
       // Orders
       const ordersUrl = `/api/orders?start=${start}&end=${end}&status=${status}${kampQuery}`;
-      console.log("[orders] GET", ordersUrl);
       const res = await fetch(ordersUrl, { cache: "no-store" });
-      const ct = res.headers.get("content-type") || "";
-      const payload = ct.includes("application/json")
-        ? await res.json()
-        : { error: await res.text() };
+      const ct  = res.headers.get("content-type") || "";
+      const payload = ct.includes("application/json") ? await res.json() : { error: await res.text() };
       if (!res.ok) throw new Error(payload?.error || res.statusText || `HTTP ${res.status}`);
 
       const fetched = payload.orders || [];
       setOrders(fetched);
 
-      // vendor listesini çıkar (kampanya filtresi aktifse zaten o kampanyadaki markalar gelir)
+      // vendor listesi (filtre sonrası veri üzerinden)
       const setV = new Set();
-      for (const o of fetched) for (const li of o.line_items || []) if (li?.vendor) setV.add(li.vendor);
+      for (const o of fetched) for (const li of (o.line_items || [])) if (li?.vendor) setV.add(li.vendor);
       setVendors(Array.from(setV).sort((a, b) => a.localeCompare(b, "tr")));
       if (setV.size === 0) setBrand(ALL);
 
-      // KPI (kampanya filtresi paramıyla)
+      // KPI (aynı kampQuery ile)
       const metricsUrl = `/api/metrics?start=${start}&end=${end}&status=${status}${kampQuery}`;
-      console.log("[metrics] GET", metricsUrl);
-      const k = await fetch(metricsUrl, { cache: "no-store" });
-      const kct = k.headers.get("content-type") || "";
-      const kjson = kct.includes("application/json") ? await k.json() : null;
-      if (k.ok) setKpi(kjson);
-      else console.warn("metrics error:", k.status, kjson);
+      const km   = await fetch(metricsUrl, { cache: "no-store" });
+      const kmct = km.headers.get("content-type") || "";
+      const kjson = kmct.includes("application/json") ? await km.json() : null;
+      if (km.ok) setKpi(kjson);
+      else console.warn("metrics error:", km.status, kjson);
     } catch (e) {
       setErr(String(e));
     } finally {
@@ -126,30 +132,28 @@ export default function Page() {
     }
   }
 
-  // İlk açılışta
+  // İlk yük
   useEffect(() => {
     loadSeriesList();
     load();
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, []);
 
-  // start/end/status/series değiştiğinde hem seriler hem veriler
+  // Tarih/status veya kampanya seçimleri değiştiğinde yenile
   useEffect(() => {
     loadSeriesList();
     load();
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [start, end, status, series]);
+  }, [start, end, status, series, seriesName]);
 
-  // Stok sorgulama (SKU veya barkod)
+  // Stok sorgulama
   async function lookupStock() {
-    setLookupLoading(true);
-    setLookupErr("");
-    setLookupResults([]);
+    setLookupLoading(true); setLookupErr(""); setLookupResults([]);
     try {
       const q = lookupInput.trim();
       if (!q) { setLookupLoading(false); return; }
       const res = await fetch(`/api/stock?q=${encodeURIComponent(q)}`, { cache: "no-store" });
-      const ct = res.headers.get("content-type") || "";
+      const ct  = res.headers.get("content-type") || "";
       const data = ct.includes("application/json") ? await res.json() : { error: await res.text() };
       if (!res.ok) throw new Error(data?.error || res.statusText);
       setLookupResults(data.results || []);
@@ -167,14 +171,7 @@ export default function Page() {
     <main style={{ padding: 24, maxWidth: 1100, margin: "0 auto" }}>
       <h1>🛒 Shopify – Satışlar</h1>
 
-      <div
-        style={{
-          display: "grid",
-          gridTemplateColumns: "repeat(6,1fr)",
-          gap: 12,
-          margin: "12px 0",
-        }}
-      >
+      <div style={{ display: "grid", gridTemplateColumns: "repeat(7,1fr)", gap: 12, margin: "12px 0" }}>
         <label>
           Başlangıç
           <input type="date" value={start} onChange={(e) => setStart(e.target.value)} style={{ width: "100%" }} />
@@ -200,24 +197,25 @@ export default function Page() {
           Marka
           <select value={brand} onChange={(e) => setBrand(e.target.value)} style={{ width: "100%" }}>
             <option value={ALL}>Tümü</option>
-            {vendors.map((v) => (
-              <option key={v} value={v}>{v}</option>
-            ))}
+            {vendors.map((v) => (<option key={v} value={v}>{v}</option>))}
           </select>
         </label>
 
-        {/* KAMPANYA SERİ */}
+        {/* Kampanya Seri (numara) */}
         <label>
           Kampanya Seri
-          <select
-            value={series}
-            onChange={(e) => setSeries(e.target.value)}
-            style={{ width: "100%" }}
-          >
+          <select value={series} onChange={(e) => setSeries(e.target.value)} style={{ width: "100%" }}>
             <option value={ALL}>Tümü</option>
-            {seriesList.map((s) => (
-              <option key={s} value={s}>{s}</option>
-            ))}
+            {seriesList.map((s) => (<option key={s} value={s}>{s}</option>))}
+          </select>
+        </label>
+
+        {/* Kampanya Seri İsim */}
+        <label>
+          Kampanya Seri İsim
+          <select value={seriesName} onChange={(e) => setSeriesName(e.target.value)} style={{ width: "100%" }}>
+            <option value={ALL}>Tümü</option>
+            {seriesNameList.map((s) => (<option key={s} value={s}>{s}</option>))}
           </select>
         </label>
 
@@ -231,7 +229,7 @@ export default function Page() {
         </div>
       </div>
 
-      <Kpis kpi={kpi} />
+      <Kpis kpi={kpi} orders={ordersFiltered} />
 
       {/* Stok arama paneli */}
       {showLookup && (
@@ -303,12 +301,8 @@ export default function Page() {
 
       {err && <p style={{ color: "crimson" }}>Hata: {err}</p>}
 
-      {/* Kampanya filtresi uygulanmış siparişleri child'lara gönderiyoruz */}
-      <OrdersChart
-        key={`chart:${viewKey}`}
-        orders={ordersFiltered}
-        brand={brand === ALL ? null : brand}
-      />
+      {/* Kampanya filtreleri uygulanmış siparişleri child'lara gönderiyoruz */}
+      <OrdersChart key={`chart:${viewKey}`} orders={ordersFiltered} brand={brand === ALL ? null : brand} />
 
       <div style={{ marginTop: 16 }}>
         <VelocityTable
