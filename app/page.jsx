@@ -2,6 +2,7 @@
 "use client";
 
 import dynamic from "next/dynamic";
+import Link from "next/link"; // ← EKLENDİ
 import { useEffect, useMemo, useState } from "react";
 import { dateDiffInDaysInclusive } from "../lib/analytics";
 
@@ -10,6 +11,18 @@ import Kpis from "./components/Kpis";
 import VelocityTable from "./components/VelocityTable";
 
 const ALL = "__all__";
+
+// Ödeme durumu seçenekleri (Shopify value → TR label)
+const STATUS_OPTIONS = [
+  { value: "paid",               label: "Ödendi" },
+  { value: "any",                label: "Tümü" },
+  { value: "authorized",         label: "Yetkilendirildi" },
+  { value: "refunded",           label: "İade Edildi" },
+  { value: "voided",             label: "İptal (Voided)" },
+  { value: "partially_paid",     label: "Kısmi Ödeme" },
+  { value: "partially_refunded", label: "Kısmi İade" },
+  { value: "pending",            label: "Beklemede" },
+];
 
 const th = { padding: "10px 8px", borderBottom: "1px solid #ddd", textAlign: "left", whiteSpace: "nowrap" };
 const td = { padding: "8px 8px", borderBottom: "1px solid #eee", whiteSpace: "nowrap" };
@@ -136,14 +149,14 @@ export default function Page() {
   useEffect(() => {
     loadSeriesList();
     load();
-    // eslint-disable-next-line react-hooks/exhaustive-deps
+  // eslint-disable-next-line react-hooks/exhaustive-deps
   }, []);
 
   // Tarih/status veya kampanya seçimleri değiştiğinde yenile
   useEffect(() => {
     loadSeriesList();
     load();
-    // eslint-disable-next-line react-hooks/exhaustive-deps
+  // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [start, end, status, series, seriesName]);
 
   // Stok sorgulama
@@ -181,16 +194,11 @@ export default function Page() {
           <input type="date" value={end} onChange={(e) => setEnd(e.target.value)} style={{ width: "100%" }} />
         </label>
         <label>
-          Financial Status
+          Ödeme Durumu
           <select value={status} onChange={(e) => setStatus(e.target.value)} style={{ width: "100%" }}>
-            <option value="paid">paid</option>
-            <option value="any">any</option>
-            <option value="authorized">authorized</option>
-            <option value="refunded">refunded</option>
-            <option value="voided">voided</option>
-            <option value="partially_paid">partially_paid</option>
-            <option value="partially_refunded">partially_refunded</option>
-            <option value="pending">pending</option>
+            {STATUS_OPTIONS.map(opt => (
+              <option key={opt.value} value={opt.value}>{opt.label}</option>
+            ))}
           </select>
         </label>
         <label>
@@ -226,6 +234,22 @@ export default function Page() {
           <button onClick={() => setShowLookup((s) => !s)} style={{ padding: "8px 12px" }}>
             {showLookup ? "Stok Sorgulamayı Kapat" : "Stok Sorgula"}
           </button>
+
+          {/* ← YENİ: Kampanya İstatistikleri sayfasına buton */}
+          <Link
+            href="/campaigns"
+            style={{
+              padding: "8px 12px",
+              border: "1px solid #ddd",
+              borderRadius: 6,
+              textDecoration: "none",
+              display: "inline-flex",
+              alignItems: "center",
+              height: 36
+            }}
+          >
+            Kampanya İstatistikleri
+          </Link>
         </div>
       </div>
 

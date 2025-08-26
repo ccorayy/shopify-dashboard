@@ -1,0 +1,73 @@
+.page {
+  padding: 16px;
+  max-width: 1100px;
+  margin: 0 auto;
+}
+
+/* Filtreler: masaüstünde 4 kolon, mobilde tek kolon */
+.filters {
+  display: grid;
+  grid-template-columns: repeat(4, 1fr);
+  gap: 12px;
+  margin: 12px 0;
+}
+@media (max-width: 768px) {
+  .filters { grid-template-columns: 1fr; }
+}
+
+/* Ana tablo: yatay kaydır, sticky header */
+.tableWrap {
+  overflow-x: auto;
+  -webkit-overflow-scrolling: touch;
+  border: 1px solid #eee;
+  border-radius: 8px;
+  margin-top: 8px;
+}
+
+.table {
+  width: 100%;
+  border-collapse: collapse;
+  font-size: 14px;
+}
+.table th,
+.table td {
+  padding: 10px 8px;
+  border-bottom: 1px solid #eee;
+  white-space: nowrap;
+}
+.table thead th {
+  position: sticky;
+  top: 0;
+  background: #f5f5f5;
+  z-index: 1;
+}
+
+/* Uzun kampanya adları satır başı yapsın */
+.kampanyaCell { white-space: normal; }
+
+/* Mobil sade görünüm: bazı kolonları gizle */
+@media (max-width: 640px) {
+  .table { font-size: 12px; }
+  .table .col-subtotal,
+  .table .col-discount,
+  .table .col-shipping { display: none; }
+}
+
+/* Ürün alt tablosu (akordeon) */
+.productsRow td { background: #fafafa; }
+.productsTable {
+  width: 100%;
+  border-collapse: collapse;
+  font-size: 13px;
+}
+.productsTable th,
+.productsTable td {
+  padding: 6px 8px;
+  border-bottom: 1px solid #f0f0f0;
+  white-space: nowrap;
+}
+.productsTable thead th {
+  background: #f0f0f0;
+  position: sticky;
+  top: 0;
+}
